@@ -6,17 +6,25 @@
     .stat-card { border-radius: 12px; padding: 20px; transition: transform 0.2s; border: none; }
     .stat-card:hover { transform: translateY(-5px); }
     .stat-icon { width: 48px; height: 48px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+    .table-hover tbody tr { transition: background-color 0.3s; }
     .table-hover tbody tr:hover { background-color: #f8f9fa; }
-    .status-badge { width: 110px; text-align: center; display: inline-block;}
+    .status-badge { width: 110px; text-align: center; display: inline-block; transition: all 0.3s; }
     .qr-thumb { width: 40px; height: 40px; border: 1px solid #dee2e6; border-radius: 6px; padding: 2px; cursor: pointer; transition: 0.2s; }
     .qr-thumb:hover { transform: scale(1.2); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+    
+    /* Hiệu ứng nháy nhẹ khi dữ liệu thay đổi */
+    @keyframes highlightUpdate {
+        0% { background-color: #fff3cd; }
+        100% { background-color: transparent; }
+    }
+    .row-update { animation: highlightUpdate 2s; }
 </style>
 
 <div class="container-fluid p-0 pb-5">
     <div class="mb-4 bg-white p-3 rounded-4 shadow-sm border-start border-4 border-primary d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
             <h4 class="fw-bold text-dark mb-1">Quản lý Kho Thiết bị Smart Lab</h4>
-            <p class="text-muted mb-0 small">Kiểm kê thiết bị, nhập kho và theo dõi tình trạng mượn trả.</p>
+            <p class="text-muted mb-0 small">Dữ liệu được cập nhật tự động sau mỗi 5 giây.</p>
         </div>
         <button class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" data-bs-toggle="modal" data-bs-target="#addDeviceModal">
             <i class="bi bi-plus-circle me-2"></i>Nhập Kho
@@ -29,7 +37,7 @@
                 <div class="stat-icon bg-primary bg-opacity-10 text-primary me-3"><i class="bi bi-box-seam-fill"></i></div>
                 <div>
                     <div class="text-muted small fw-bold text-uppercase">Tổng số lượng</div>
-                    <h3 class="fw-bold mb-0 text-dark">{{ stats.total }}</h3>
+                    <h3 class="fw-bold mb-0 text-dark" id="stat-total">{{ stats.total }}</h3>
                 </div>
             </div>
         </div>
@@ -38,7 +46,7 @@
                 <div class="stat-icon bg-success bg-opacity-10 text-success me-3"><i class="bi bi-check-circle-fill"></i></div>
                 <div>
                     <div class="text-muted small fw-bold text-uppercase">Sẵn sàng</div>
-                    <h3 class="fw-bold mb-0 text-success">{{ stats.ready }}</h3>
+                    <h3 class="fw-bold mb-0 text-success" id="stat-ready">{{ stats.ready }}</h3>
                 </div>
             </div>
         </div>
@@ -47,7 +55,7 @@
                 <div class="stat-icon bg-warning bg-opacity-10 text-warning me-3"><i class="bi bi-arrow-left-right"></i></div>
                 <div>
                     <div class="text-muted small fw-bold text-uppercase">Đang mượn</div>
-                    <h3 class="fw-bold mb-0 text-warning">{{ stats.borrowed }}</h3>
+                    <h3 class="fw-bold mb-0 text-warning" id="stat-borrowed">{{ stats.borrowed }}</h3>
                 </div>
             </div>
         </div>
@@ -56,34 +64,37 @@
                 <div class="stat-icon bg-danger bg-opacity-10 text-danger me-3"><i class="bi bi-exclamation-triangle-fill"></i></div>
                 <div>
                     <div class="text-muted small fw-bold text-uppercase">Bảo trì / Hỏng</div>
-                    <h3 class="fw-bold mb-0 text-danger">{{ stats.maintenance|add:stats.lost }}</h3>
+                    <h3 class="fw-bold mb-0 text-danger" id="stat-broken">{{ stats.maintenance|add:stats.lost }}</h3>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="bg-white p-3 rounded-4 shadow-sm mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <form method="GET" action="{% url 'facility_device_management' %}" class="d-flex gap-2 w-100" id="filterForm">
-            <div class="position-relative flex-grow-1" style="max-width: 400px;">
-                <i class="bi bi-search position-absolute text-muted" style="left: 15px; top: 10px;"></i>
-                <input type="text" name="search" class="form-control rounded-pill bg-light border-0" placeholder="Tìm theo Mã hoặc Tên thiết bị..." value="{{ search_query }}" style="padding-left: 45px;">
+    <div class="mb-4 bg-white p-2 rounded-4 shadow-sm">
+        <form id="filterForm" method="GET" action="{% url 'facility_device_management' %}" class="m-0">
+            <div class="row g-2">
+                <div class="col-12 col-md-8">
+                    <div class="input-group">
+                        <span class="input-group-text bg-transparent border-0"><i class="bi bi-search text-muted"></i></span>
+                        <input type="search" id="searchInput" name="search" class="form-control border-0 shadow-none text-dark bg-transparent" placeholder="Tìm theo tên hoặc mã thiết bị..." value="{{ search_query }}">
+                    </div>
+                </div>
+                <div class="col-12 col-md-4">
+                    <select name="status" id="statusFilter" class="form-select border-0 text-center text-muted shadow-none bg-light rounded-3" onchange="refreshTableData()">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tất cả trạng thái</option>
+                        <option value="ready">🟢 Sẵn sàng</option>
+                        <option value="borrowed">🟡 Đang mượn</option>
+                        <option value="maintenance">🔧 Đang bảo trì</option>
+                        <option value="lost">🔴 Hỏng / Thất lạc</option>
+                    </select>
+                </div>
             </div>
-            
-            <select name="status" class="form-select bg-light border-0 fw-bold shadow-none rounded-pill w-auto" onchange="document.getElementById('filterForm').submit()">
-                <option value="all" {% if status_filter == 'all' %}selected{% endif %}>-- Tất cả trạng thái --</option>
-                <option value="ready" {% if status_filter == 'ready' %}selected{% endif %}>Sẵn sàng</option>
-                <option value="borrowed" {% if status_filter == 'borrowed' %}selected{% endif %}>Đang mượn</option>
-                <option value="maintenance" {% if status_filter == 'maintenance' %}selected{% endif %}>Đang bảo trì</option>
-                <option value="lost" {% if status_filter == 'lost' %}selected{% endif %}>Hỏng / Thất lạc</option>
-            </select>
-            
-            <a href="{% url 'facility_device_management' %}" class="btn btn-light rounded-pill px-3 shadow-sm text-muted"><i class="bi bi-arrow-clockwise"></i> Reset</a>
         </form>
     </div>
 
     <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="table table-hover align-middle mb-0" id="deviceTable">
                 <thead class="table-light">
                     <tr>
                         <th class="ps-4">Mã QR</th>
@@ -94,18 +105,16 @@
                         <th class="text-end pe-4">Thao tác</th>
                     </tr>
                 </thead>
-                <tbody class="bg-white">
+                <tbody id="deviceTableBody">
                     {% for device in devices %}
-                    <tr>
+                    <tr id="device-row-{{ device.id }}" data-status="{{ device.status }}">
                         <td class="ps-4">
                             <img src="https://api.qrserver.com/v1/create-qr-code/?size=60x60&data={{ device.device_code }}" 
-                                 class="qr-thumb" 
-                                 onclick="showQRModal('https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={{ device.device_code }}', '{{ device.device_code }}')" 
-                                 title="Bấm để in mã">
+                                 class="qr-thumb" onclick="showQRModal('{{ device.device_code }}')">
                         </td>
                         <td class="fw-bold text-primary">{{ device.device_code }}</td>
                         <td class="fw-bold text-dark">{{ device.name }}</td>
-                        <td>
+                        <td class="status-cell">
                             {% if device.status == 'ready' %}
                                 <span class="badge bg-success bg-opacity-10 text-success border border-success status-badge"><i class="bi bi-check-circle me-1"></i> Sẵn sàng</span>
                             {% elif device.status == 'borrowed' %}
@@ -116,24 +125,16 @@
                                 <span class="badge bg-danger bg-opacity-10 text-danger border border-danger status-badge"><i class="bi bi-x-circle me-1"></i> Hỏng/Mất</span>
                             {% endif %}
                         </td>
-                        <td class="text-muted small">{{ device.purchase_date|date:"d/m/Y"|default:"-" }}</td>
-                        <td class="text-end pe-4">
+                        <td class="text-muted small">{{ device.purchase_date|date:"d/m/Y" }}</td>
+                        <td class="text-end pe-4 action-cell">
                             {% if device.status != 'borrowed' %}
                             <button class="btn btn-sm btn-outline-secondary rounded-pill fw-bold ms-1" onclick="openUpdateStatusModal({{ device.id }}, '{{ device.device_code }}', '{{ device.status }}')">
                                 <i class="bi bi-pencil-square"></i> Sửa
                             </button>
                             {% else %}
-                            <button class="btn btn-sm btn-light rounded-pill fw-bold ms-1 text-muted" disabled title="Thiết bị đang mượn, không thể đổi trạng thái"><i class="bi bi-lock-fill"></i> Đang giao</button>
+                            <button class="btn btn-sm btn-light rounded-pill fw-bold ms-1 text-muted" disabled title="Đang mượn"><i class="bi bi-lock-fill"></i> Đang giao</button>
                             {% endif %}
-
-                            <button class="btn btn-sm btn-outline-info rounded-pill fw-bold" onclick="viewHistory({{ device.id }}, '{{ device.device_code }}')"><i class="bi bi-clock-history"></i> Lịch sử</button>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="6" class="text-center py-5 text-muted">
-                            <i class="bi bi-box-seam fs-1 opacity-50 d-block mb-3"></i>
-                            Không tìm thấy thiết bị nào trong kho.
+                            <button class="btn btn-sm btn-outline-info rounded-pill fw-bold" onclick="viewHistory({{ device.id }}, '{{ device.device_code }}')"><i class="bi bi-clock-history"></i></button>
                         </td>
                     </tr>
                     {% endfor %}
@@ -236,8 +237,104 @@
 
 {% block extra_js %}
 <script>
-    function showQRModal(url, code) {
-        document.getElementById('qrModalImg').src = url;
+    let isModalOpen = false;
+
+    // Lắng nghe sự kiện đóng/mở modal để tạm dừng cập nhật tự động (tránh giật lag khi đang nhập liệu)
+    document.addEventListener('DOMContentLoaded', function() {
+        const modals = document.querySelectorAll('.modal');
+        modals.forEach(m => {
+            m.addEventListener('show.bs.modal', () => { isModalOpen = true; });
+            m.addEventListener('hidden.bs.modal', () => { isModalOpen = false; });
+        });
+
+        // Bắt đầu vòng lặp cập nhật tự động mỗi 5 giây
+        setInterval(refreshTableData, 5000);
+    });
+
+    function refreshTableData() {
+        if (isModalOpen) return; // Không cập nhật khi đang mở modal
+
+        const searchQuery = document.getElementById('searchInput').value;
+        const statusFilter = document.getElementById('statusFilter').value;
+
+        // Gọi chính URL hiện tại nhưng yêu cầu trả về JSON
+        fetch(`?search=${searchQuery}&status=${statusFilter}`, {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                updateStats(data.stats);
+                updateTable(data.devices);
+            }
+        })
+        .catch(err => console.log("Auto-refresh error:", err));
+    }
+
+    function updateStats(stats) {
+        document.getElementById('stat-total').innerText = stats.total;
+        document.getElementById('stat-ready').innerText = stats.ready;
+        document.getElementById('stat-borrowed').innerText = stats.borrowed;
+        document.getElementById('stat-broken').innerText = stats.maintenance + stats.lost;
+    }
+
+    function updateTable(devices) {
+        const tbody = document.getElementById('deviceTableBody');
+        
+        devices.forEach(dev => {
+            const row = document.getElementById(`device-row-${dev.id}`);
+            if (row) {
+                // Kiểm tra xem trạng thái có thay đổi so với hiện tại không
+                const oldStatus = row.getAttribute('data-status');
+                if (oldStatus !== dev.status) {
+                    row.setAttribute('data-status', dev.status);
+                    row.classList.add('row-update'); // Thêm hiệu ứng nháy sáng
+                    
+                    // Cập nhật Cell Trạng thái
+                    const statusCell = row.querySelector('.status-cell');
+                    statusCell.innerHTML = getStatusBadge(dev.status);
+
+                    // Cập nhật Cell Thao tác (Khóa/Mở nút Sửa)
+                    const actionCell = row.querySelector('.action-cell');
+                    actionCell.innerHTML = getActionButtons(dev);
+
+                    // Xóa hiệu ứng sau 2 giây
+                    setTimeout(() => { row.classList.remove('row-update'); }, 2000);
+                }
+            }
+        });
+    }
+
+    function getStatusBadge(status) {
+        const badges = {
+            'ready': '<span class="badge bg-success bg-opacity-10 text-success border border-success status-badge"><i class="bi bi-check-circle me-1"></i> Sẵn sàng</span>',
+            'borrowed': '<span class="badge bg-warning bg-opacity-10 text-warning border border-warning status-badge"><i class="bi bi-arrow-left-right me-1"></i> Đang mượn</span>',
+            'maintenance': '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary status-badge"><i class="bi bi-tools me-1"></i> Bảo trì</span>',
+            'lost': '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger status-badge"><i class="bi bi-x-circle me-1"></i> Hỏng/Mất</span>'
+        };
+        return badges[status] || '';
+    }
+
+    function getActionButtons(dev) {
+        let editBtn = '';
+        if (dev.status !== 'borrowed') {
+            editBtn = `<button class="btn btn-sm btn-outline-secondary rounded-pill fw-bold ms-1" onclick="openUpdateStatusModal(${dev.id}, '${dev.device_code}', '${dev.status}')"><i class="bi bi-pencil-square"></i> Sửa</button>`;
+        } else {
+            editBtn = `<button class="btn btn-sm btn-light rounded-pill fw-bold ms-1 text-muted" disabled><i class="bi bi-lock-fill"></i> Đang giao</button>`;
+        }
+        
+        // ĐÃ KHÔI PHỤC: Chữ "Lịch sử" bên cạnh icon
+        const historyBtn = `<button class="btn btn-sm btn-outline-info rounded-pill fw-bold" onclick="viewHistory(${dev.id}, '${dev.device_code}')"><i class="bi bi-clock-history"></i> Lịch sử</button>`;
+        
+        return editBtn + ' ' + historyBtn;
+    }
+
+    // =========================================================
+    // CÁC HÀM XỬ LÝ MODAL (ĐÃ ĐƯỢC KHÔI PHỤC HOÀN TOÀN)
+    // =========================================================
+
+    function showQRModal(code) {
+        document.getElementById('qrModalImg').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + code;
         document.getElementById('qrModalTitle').innerText = 'MÃ: ' + code;
         new bootstrap.Modal(document.getElementById('qrModal')).show();
     }
@@ -252,7 +349,6 @@
         .then(r => r.json()).then(d => { alert(d.message); if(d.status === 'success') window.location.reload(); });
     }
 
-    // ĐÃ SỬA: Hàm mở Modal cập nhật trạng thái
     function openUpdateStatusModal(id, code, currentStatus) {
         document.getElementById('update_device_id').value = id;
         document.getElementById('updateDeviceCode').innerText = code;
@@ -267,7 +363,15 @@
         
         fetch("{% url 'api_update_device_status' %}", { method: 'POST', body: fd, headers: {'X-CSRFToken': '{{csrf_token}}'}})
         .then(r => r.json())
-        .then(d => { alert(d.message); if(d.status === 'success') window.location.reload(); });
+        .then(d => { 
+            if(d.status === 'success') {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('updateStatusModal'));
+                modal.hide();
+                refreshTableData(); 
+            } else {
+                alert(d.message);
+            }
+        });
     }
 
     function viewHistory(deviceId, deviceCode) {
@@ -289,7 +393,12 @@
                     html += `<tr><td class="fw-bold">${log.borrower}</td><td><span class="badge bg-light text-dark border">${log.class_code}</span></td><td class="text-muted small">${log.borrow_time}</td><td class="text-muted small">${log.return_time}</td><td>${badge}</td></tr>`;
                 });
                 document.getElementById('historyBody').innerHTML = html;
+            } else {
+                document.getElementById('historyBody').innerHTML = `<tr><td colspan="5" class="text-center text-danger">Lỗi: ${d.message}</td></tr>`;
             }
+        })
+        .catch(err => {
+            document.getElementById('historyBody').innerHTML = '<tr><td colspan="5" class="text-center text-danger">Lỗi kết nối mạng.</td></tr>';
         });
     }
 </script>

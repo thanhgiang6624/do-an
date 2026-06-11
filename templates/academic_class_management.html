@@ -11,24 +11,40 @@
         </div>
     </div>
 
-    <div class="bg-white p-3 rounded-4 shadow-sm mb-4">
-        <form method="GET" action="" class="row g-2 align-items-center">
-            <div class="col-12 col-md-5">
-                <div class="input-group bg-light rounded-pill px-3 py-1 border">
-                    <span class="input-group-text bg-transparent border-0 p-0 pe-2"><i class="bi bi-search text-muted"></i></span>
-                    <input type="text" name="search" class="form-control border-0 shadow-none bg-transparent fw-bold" placeholder="Tìm theo Mã lớp, Tên môn..." value="{{ search_query }}">
+    <div class="mb-4 bg-white p-2 rounded-4 shadow-sm">
+        <form id="filterForm" method="GET" action="" class="m-0">
+            <div class="row g-2">
+                
+                <!-- Ô tìm kiếm Mã lớp, Tên môn (Đồng bộ cấu trúc ô tìm kiếm mẫu) -->
+                <div class="col-12 col-md-8">
+                    <div class="input-group position-relative">
+                        <span class="input-group-text bg-transparent border-0"><i class="bi bi-search text-muted"></i></span>
+                        
+                        <input type="search" id="searchInput" name="search" class="form-control border-0 ps-0 shadow-none text-dark bg-transparent" placeholder="Gõ tên môn hoặc mã..." value="{{ search_query }}" autocomplete="off">
+                        
+                        <!-- Nút xóa bộ lọc nhanh tích hợp ở cuối ô tìm kiếm nếu đang lọc -->
+                        {% if search_query or status_filter and status_filter != 'all' %}
+                            <a href="?" class="btn bg-transparent border-0 text-danger p-2 d-flex align-items-center" title="Xóa bộ lọc">
+                                <i class="bi bi-x-circle-fill"></i>
+                            </a>
+                        {% endif %}
+                        
+                        <!-- Danh sách gợi ý tự động (Autocomplete) đồng bộ với form mẫu -->
+                        <ul id="customSuggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1000; top: 100%; max-height: 250px; overflow-y: auto; border-radius: 0 0 10px 10px;"></ul>
+                    </div>
                 </div>
-            </div>
-            <div class="col-6 col-md-3">
-                <select name="status" class="form-select bg-light border fw-bold shadow-none rounded-pill py-2" onchange="this.form.submit()">
-                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tất cả trạng thái</option>
-                    <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>⏳ Chờ khai giảng</option>
-                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>🚀 Đang học</option>
-                    <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>✅ Đã kết thúc</option>
-                </select>
-            </div>
-            <div class="col-6 col-md-2 d-none d-md-block">
-                <button type="submit" class="btn btn-dark rounded-pill fw-bold w-100">Lọc dữ liệu</button>
+
+                <!-- Bộ lọc chọn Trạng thái lớp học (Tự động gửi dữ liệu khi thay đổi) -->
+                <div class="col-12 col-md-4">
+                    <select name="status" class="form-select border-0 text-center text-muted shadow-none bg-light rounded-3" onchange="document.getElementById('filterForm').submit()">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tất cả trạng thái</option>
+                        <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>⏳ Chờ khai giảng</option>
+                        <option value="active" {% if status_filter == 'active' %}selected{% endif %}>🚀 Đang học</option>
+                        <option value="completed" {% if status_filter == 'completed' %}selected{% endif %}>✅ Đã kết thúc</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="d-none"></button>
             </div>
         </form>
     </div>

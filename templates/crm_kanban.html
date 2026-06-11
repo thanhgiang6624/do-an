@@ -45,34 +45,55 @@
         </div>
     </div>
 
-    <div class="mb-4 bg-white p-2 rounded-4 shadow-sm d-flex flex-column flex-xl-row align-items-xl-center gap-3">
-        <ul class="nav nav-pills bg-light p-1 rounded-pill shadow-inner flex-shrink-0" id="viewTabs" role="tablist" style="width: max-content;">
-            <li class="nav-item" role="presentation"><button class="nav-link active rounded-pill fw-bold px-4 py-2" data-bs-toggle="pill" data-bs-target="#kanban-view" type="button"><i class="bi bi-kanban me-2"></i></button></li>
-            <li class="nav-item" role="presentation"><button class="nav-link rounded-pill fw-bold px-4 py-2 text-secondary" data-bs-toggle="pill" data-bs-target="#list-view" type="button"><i class="bi bi-list-task me-2"></i></button></li>
+    <div class="mb-4 bg-white p-2 rounded-4 shadow-sm d-flex flex-column flex-md-row align-items-md-center gap-2">
+        <!-- Nút chuyển đổi Tab Kanban / Danh sách (Đã thu gọn, đồng bộ cấu trúc góc bo) -->
+        <ul class="nav nav-pills bg-light p-1 rounded-3 flex-shrink-0" id="viewTabs" role="tablist" style="width: max-content; height: fit-content;">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active rounded-3 py-1 px-3" data-bs-toggle="pill" data-bs-target="#kanban-view" type="button" title="Dạng bảng Kanban">
+                    <i class="bi bi-kanban"></i>
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link rounded-3 py-1 px-3 text-secondary" data-bs-toggle="pill" data-bs-target="#list-view" type="button" title="Dạng danh sách">
+                    <i class="bi bi-list-task"></i>
+                </button>
+            </li>
         </ul>
 
-        <form method="GET" action="" class="m-0 flex-grow-1">
-            <div class="row g-2 align-items-center justify-content-xl-end">
-                <div class="col-12 col-md-5 col-xl-5">
-                    <div class="input-group bg-light rounded-pill px-3 py-1">
-                        <span class="input-group-text bg-transparent border-0 p-0 pe-2"><i class="bi bi-search text-muted"></i></span>
-                        <input type="text" name="search" class="form-control border-0 shadow-none text-dark bg-transparent fw-bold p-0" placeholder="Tìm kiếm Phụ huynh, SĐT..." value="{{ search_query }}">
+        <!-- Form lọc dữ liệu Phụ huynh (Đồng bộ chuẩn khung lưới g-2 mẫu) -->
+        <form id="filterForm" method="GET" action="" class="m-0 flex-grow-1">
+            <div class="row g-2">
+                
+                <!-- Ô tìm kiếm Phụ huynh, SĐT -->
+                <div class="col-12 col-md-6">
+                    <div class="input-group position-relative">
+                        <span class="input-group-text bg-transparent border-0"><i class="bi bi-search text-muted"></i></span>
+                        
+                        <input type="search" id="searchInput" name="search" class="form-control border-0 ps-0 shadow-none text-dark bg-transparent" placeholder="Tìm kiếm Phụ huynh, SĐT..." value="{{ search_query }}" autocomplete="off">
+                        
+                        <!-- Danh sách gợi ý tự động (Autocomplete) -->
+                        <ul id="customSuggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1000; top: 100%; max-height: 250px; overflow-y: auto; border-radius: 0 0 10px 10px;"></ul>
                     </div>
                 </div>
-                <div class="col-6 col-md-4 col-xl-3">
-                    <select name="assignee" class="form-select border-0 text-center text-dark shadow-none bg-light rounded-pill fw-bold py-2" onchange="this.form.submit()">
+
+                <!-- Bộ lọc chọn Người phụ trách -->
+                <div class="col-6 col-md-3">
+                    <select name="assignee" class="form-select border-0 text-center text-muted shadow-none bg-light rounded-3" onchange="document.getElementById('filterForm').submit()">
                         <option value="my_leads" {% if assignee_filter == 'my_leads' %}selected{% endif %}>👤 Khách của Tôi</option>
                         <option value="all" {% if assignee_filter == 'all' %}selected{% endif %}>🌍 Tất cả Khách</option>
                     </select>
                 </div>
-                <div class="col-6 col-md-3 col-xl-3">
-                    <select name="month" class="form-select border-0 text-center text-dark shadow-none bg-light rounded-pill fw-bold py-2" onchange="this.form.submit()">
+
+                <!-- Bộ lọc chọn Thời gian -->
+                <div class="col-6 col-md-3">
+                    <select name="month" class="form-select border-0 text-center text-muted shadow-none bg-light rounded-3" onchange="document.getElementById('filterForm').submit()">
                         <option value="all" {% if filter_month == 'all' %}selected{% endif %}>📅 Tất cả thời gian</option>
                         {% for m in month_choices %}
                             <option value="{{ m.value }}" {% if filter_month == m.value %}selected{% endif %}>📅 {{ m.label }}</option>
                         {% endfor %}
                     </select>
                 </div>
+
                 <button type="submit" class="d-none"></button>
             </div>
         </form>
@@ -152,8 +173,8 @@
                         <thead class="bg-white">
                             <tr>
                                 <th class="ps-4 text-uppercase small">Phụ huynh</th>
-                                <th class="text-uppercase small">Học sinh quan tâm</th>
-                                <th class="text-uppercase small">Khóa & Lịch yêu cầu</th>
+                                <th class="text-uppercase small">Học viên</th>
+                                <th class="text-uppercase small">Khóa & Lịch</th>
                                 <th class="text-uppercase small">Trạng thái & Phụ trách</th>
                                 <th class="pe-4 text-end text-uppercase small">Hành động</th>
                             </tr>

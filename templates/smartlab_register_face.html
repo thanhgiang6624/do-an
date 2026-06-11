@@ -75,7 +75,7 @@
                     <h5 class="fw-bold text-white mb-4">Thông tin Học viên</h5>
                     
                     <div class="mb-4">
-                        <label class="form-label fw-bold text-info small mb-2">1. Tìm và chọn học viên <span class="text-danger">*</span></label>
+                        <label class="form-label fw-bold text-info small mb-2">Tìm và chọn học viên <span class="text-danger">*</span></label>
                         <select id="studentSelect" class="form-select" style="width: 100%;">
                             <option value=""></option> 
                             {% for s in students %}
@@ -191,42 +191,91 @@
         captureBtn.disabled = true;
         resultMsg.classList.add('d-none');
 
-        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-        ctx.translate(canvas.width, 0); ctx.scale(-1, 1);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        // 1. Chắc chắn kích thước canvas khớp với video
+        canvas.width = video.videoWidth; 
+        canvas.height = video.videoHeight;
+        
+        // 2. Lật ngược ảnh lại (vì video đang bị lật gương transform: scaleX(-1))
+        ctx.save(); 
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
+        ctx.restore();
 
-        canvas.toBlob(function(blob) {
+        // 3. Convert Canvas to Base64 (Cách này an toàn và không bị lỗi NoneType như toBlob)
+        const dataURL = canvas.toDataURL('image/jpeg', 0.9);
+        
+        // 4. Decode Base64 sang Blob an toàn
+        fetch(dataURL)
+        .then(res => res.blob())
+        .then(blob => {
             let formData = new FormData();
             formData.append('student_id', studentId);
-            formData.append('image', blob, 'face_capture.jpg');
+            formData.append('image', blob, 'face_capture.jpg'); // Đảm bảo luôn có file
 
-            fetch('/api/register_face/', {
+            // 5. Gửi lên API
+            return fetch('/api/register_face/', {
                 method: 'POST', body: formData, headers: { 'X-CSRFToken': '{{ csrf_token }}' }
-            })
-            .then(res => res.json())
-            .then(data => {
-                captureBtn.disabled = false;
-                captureBtn.innerHTML = '<i class="bi bi-camera-fill me-2"></i> CHỤP & PHÂN TÍCH AI';
-                resultMsg.classList.remove('d-none');
-                if(data.status === 'success') {
-                    resultMsg.className = 'mt-4 p-3 rounded-4 fw-bold text-center bg-success text-white shadow-sm';
-                    resultMsg.innerHTML = `<i class="bi bi-check-circle-fill me-2"></i> ${data.message}`;
-                    let selectedOption = $('#studentSelect').find(':selected');
-                    if(!selectedOption.text().includes('(Đã có DL)')) {
-                        selectedOption.text(selectedOption.text() + ' (Đã có DL)');
-                        $('#studentSelect').trigger('change.select2'); 
-                    }
-                } else {
-                    resultMsg.className = 'mt-4 p-3 rounded-4 fw-bold text-center bg-danger text-white shadow-sm';
-                    resultMsg.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i> LỖI: ${data.message}`;
-                }
-            })
-            .catch(err => {
-                captureBtn.disabled = false;
-                captureBtn.innerHTML = '<i class="bi bi-camera-fill me-2"></i> CHỤP & PHÂN TÍCH AI';
-                alert('Có lỗi mạng!');
             });
-        }, 'image/jpeg', 0.9);
+        })
+        .then(res => res.json())
+        .then(data => {
+            captureBtn.disabled = false;
+            captureBtn.innerHTML = '<i class="bi bi-camera-fill me-2"></i> CHỤP & PHÂN TÍCH AI';
+            resultMsg.classList.remove('d-none');
+            
+            if(data.status === 'success') {
+                resultMsg.className = 'mt-4 p-3 rounded-4 fw-bold text-center bg-success text-white shadow-sm';
+                resultMsg.innerHTML = `<i class="bi bi-check-circle-fill me-2"></i> ${data.message}`;
+                
+                // --- XỬ LÝ GIAO DIỆN SELECT2 TỰ ĐỘNG ---
+
+                // A. Cập nhật cho học viên hiện tại (Thêm chữ Đã có DL)
+                let selectedOption = $('#studentSelect').find(':selected');
+                if(!selectedOption.text().includes('(Đã có DL)')) {
+                    selectedOption.text(selectedOption.text() + ' (Đã có DL)');
+                }
+
+                // B. Kiểm tra xem có học viên cũ nào bị gỡ không
+                let match = data.message.match(/khỏi học viên '(.*?)'/);
+                let isListChanged = false; // Cờ theo dõi sự thay đổi
+
+                if (match && match[1]) {
+                    let oldStudentName = match[1];
+                    
+                    // C. Duyệt qua tất cả các thẻ option ẩn để tìm và xóa chữ
+                    $('#studentSelect option').each(function() {
+                        if ($(this).text().includes(oldStudentName) && $(this).val() !== studentId) {
+                            let newText = $(this).text().replace('(Đã có DL)', '').replace('()', '').trim();
+                            $(this).text(newText);
+                            isListChanged = true;
+                        }
+                    });
+                }
+
+                // D. Cập nhật lại giao diện
+                if (isListChanged || !selectedOption.text().includes('(Đã có DL)')) {
+                    // Xóa bộ nhớ đệm ảo của Select2 và khởi tạo lại để nó đọc lại DOM mới
+                    $('#studentSelect').select2('destroy').select2({ 
+                        placeholder: "-- Gõ tên/mã học viên --", 
+                        allowClear: true 
+                    });
+                } else {
+                    // Nếu chỉ chọn người mới, update bình thường
+                    $('#studentSelect').trigger('change.select2'); 
+                }
+                // ---------------------------------------
+
+            } else {
+                resultMsg.className = 'mt-4 p-3 rounded-4 fw-bold text-center bg-danger text-white shadow-sm';
+                resultMsg.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i> LỖI: ${data.message}`;
+            }
+        })
+        .catch(err => {
+            captureBtn.disabled = false;
+            captureBtn.innerHTML = '<i class="bi bi-camera-fill me-2"></i> CHỤP & PHÂN TÍCH AI';
+            alert('Có lỗi mạng hoặc lỗi xử lý ảnh!');
+            console.error(err);
+        });
     }
 </script>
 {% endblock %}

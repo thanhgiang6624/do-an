@@ -130,7 +130,7 @@ def teacher_history_view(request):
 
 
 # ==========================================
-# 4. API XỬ LÝ MƯỢN TRẢ BẰNG TAY (NHẬP MÃ)
+# 4. API XỬ LÝ MƯỢN TRẢ TỪ WEB APP (CAMERA & NHẬP TAY)
 # ==========================================
 @csrf_exempt
 @login_required(login_url='/login/')
@@ -140,35 +140,59 @@ def manual_device_action_api(request):
             data = json.loads(request.body)
             device_code = data.get('device_code')
             class_id = data.get('class_id')
-            device = Device.objects.filter(device_code=device_code).first()
-            if not device: return JsonResponse({'status': 'error', 'message': 'Mã thiết bị không tồn tại!'})
+            action_type = data.get('action_type') # Lấy luồng mượn hay trả từ giao diện
+            note = data.get('note', '').strip()
             
-            if device.status == 'ready':
-                if not class_id: return JsonResponse({'status': 'error', 'message': 'Vui lòng chọn lớp!'})
+            device = Device.objects.filter(device_code=device_code).first()
+            if not device: 
+                return JsonResponse({'status': 'error', 'message': 'Mã thiết bị không tồn tại!'})
+            
+            # XỬ LÝ LUỒNG QUÉT MƯỢN
+            if action_type == 'borrow':
+                if device.status != 'ready':
+                    return JsonResponse({'status': 'error', 'message': f'Không thể mượn! Thiết bị đang: {device.get_status_display()}'})
+                if not class_id: 
+                    return JsonResponse({'status': 'error', 'message': 'Vui lòng chọn lớp để mượn!'})
+                
                 target_class = Class.objects.get(id=class_id)
                 BorrowLog.objects.create(device=device, borrower=request.user, for_class=target_class, status='borrowed')
                 device.status = 'borrowed'
                 device.save()
                 return JsonResponse({'status': 'success', 'message': f'Đã MƯỢN: {device.name}'})
             
-            elif device.status == 'borrowed':
+            # XỬ LÝ LUỒNG QUÉT TRẢ
+            elif action_type == 'return':
+                if device.status != 'borrowed':
+                    return JsonResponse({'status': 'error', 'message': f'Không thể trả! Thiết bị chưa được mượn (Đang: {device.get_status_display()})'})
+                
                 active_log = BorrowLog.objects.filter(device=device, status='borrowed', borrower=request.user).first()
                 if active_log:
                     active_log.status = 'returned'
                     active_log.return_time = timezone.now()
+                    active_log.note = note
                     active_log.save()
-                    device.status = 'ready'
+                    
+                    if note: # Nếu có nhập ghi chú lỗi thì báo bảo trì
+                        device.status = 'maintenance'
+                        msg = f'Đã TRẢ & BÁO LỖI: {device.name}'
+                    else:
+                        device.status = 'ready'
+                        msg = f'Đã TRẢ: {device.name}'
+                        
                     device.save()
-                    return JsonResponse({'status': 'success', 'message': f'Đã TRẢ: {device.name}'})
-                else: return JsonResponse({'status': 'error', 'message': 'Người khác đang mượn!'})
-            return JsonResponse({'status': 'error', 'message': f'Đang: {device.get_status_display()}'})
+                    return JsonResponse({'status': 'success', 'message': msg})
+                else: 
+                    return JsonResponse({'status': 'error', 'message': 'Người khác đang mượn thiết bị này, bạn không thể trả thay!'})
+            
+            return JsonResponse({'status': 'error', 'message': 'Hành động không hợp lệ!'})
+            
         except Exception as e:
             return JsonResponse({'status': 'error', 'message': str(e)})
     return JsonResponse({'status': 'error', 'message': 'Invalid request'})
 
 
 # ==================================================================
-# 5. [MỚI THÊM] KHU VỰC QUẢN LÝ KHO CHO NHÂN VIÊN VẬN HÀNH (FACILITY)
+# 5. KHU VỰC QUẢN LÝ KHO CHO NHÂN VIÊN VẬN HÀNH (FACILITY)
 # ==================================================================
 
 @login_required(login_url='/login/')
@@ -197,6 +221,23 @@ def facility_device_management_view(request):
         'maintenance': Device.objects.filter(status='maintenance').count(),
         'lost': Device.objects.filter(status='lost').count(),
     }
+
+    # BẮT YÊU CẦU AJAX ĐỂ CẬP NHẬT GIAO DIỆN REAL-TIME
+    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+        device_list = []
+        for d in devices:
+            device_list.append({
+                'id': d.id,
+                'device_code': d.device_code,
+                'name': d.name,
+                'status': d.status,
+                'purchase_date': d.purchase_date.strftime('%d/%m/%Y') if d.purchase_date else '-'
+            })
+        return JsonResponse({
+            'status': 'success',
+            'devices': device_list,
+            'stats': stats
+        })
 
     return render(request, 'facility_device_list.html', {
         'devices': devices,

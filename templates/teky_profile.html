@@ -51,7 +51,7 @@
             <div class="card border-0 shadow-sm h-100" style="border-radius: 20px;">
                 <div class="card-body p-4 p-xl-5">
                     
-                    <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start mb-5 pb-4 border-bottom border-light text-center text-sm-start">
+                    <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start mb-3 pb-2 border-bottom border-light text-center text-sm-start">
                         <div class="position-relative mb-3 mb-sm-0 me-sm-4">
                             {% if request.user.avatar %}
                                 <img src="{{ request.user.avatar.url }}" class="rounded-circle object-fit-cover shadow-sm" style="width: 130px; height: 130px; border: 4px solid #eef9f5;">
@@ -68,8 +68,6 @@
                         </div>
                     </div>
 
-                    <h5 class="fw-bold text-dark mb-4"><i class="bi bi-info-circle-fill text-primary me-2"></i>Chi tiết Liên hệ</h5>
-                    
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
                             <div class="profile-info-box d-flex align-items-center h-100">
@@ -77,7 +75,7 @@
                                     <i class="bi bi-person-badge fs-5"></i>
                                 </div>
                                 <div>
-                                    <div class="profile-label">Tên đăng nhập (Username)</div>
+                                    <div class="profile-label">Tên đăng nhập</div>
                                     <div class="profile-value">{{ request.user.username }}</div>
                                 </div>
                             </div>
@@ -128,13 +126,6 @@
             <div class="card border-0 shadow-sm h-100" style="border-radius: 20px; background: linear-gradient(to bottom, #ffffff, #f8f9fa);">
                 <div class="card-body p-4 p-xl-5">
                     
-                    <div class="d-flex align-items-center mb-4 pb-3 border-bottom border-light">
-                        <div class="bg-dark text-white rounded-circle d-flex align-items-center justify-content-center me-3 shadow-sm" style="width: 45px; height: 45px;">
-                            <i class="bi bi-gear-fill fs-5"></i>
-                        </div>
-                        <h5 class="fw-bold text-dark mb-0">Thao tác Tài khoản</h5>
-                    </div>
-
                     <div class="action-btn-group">
                         <button type="button" class="btn btn-primary w-100 shadow-sm" data-bs-toggle="modal" data-bs-target="#updateProfileModal">
                             <i class="bi bi-pencil-square"></i> Cập nhật Thông tin
@@ -149,7 +140,7 @@
                         <form method="POST" action="{% url 'logout' %}" class="w-100 m-0">
                             {% csrf_token %}
                             <button type="submit" class="btn btn-outline-danger border-2 w-100 bg-white">
-                                <i class="bi bi-box-arrow-right"></i> Đăng xuất an toàn
+                                <i class="bi bi-box-arrow-right"></i> Đăng xuất
                             </button>
                         </form>
                     </div>
@@ -165,7 +156,7 @@
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content shadow-lg border-0 rounded-4">
             <div class="modal-header bg-primary bg-opacity-10 border-bottom-0 pb-0 px-4 pt-4">
-                <h5 class="modal-title fw-bold text-primary"><i class="bi bi-person-lines-fill me-2"></i>Cập nhật Hồ sơ</h5>
+                <h5 class="modal-title fw-bold text-primary"><i class="bi bi-person-lines-fill me-2"></i>Cập nhật Thông tin</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             
@@ -221,7 +212,7 @@
                 
                 <div class="modal-footer border-0 pb-4 px-4 pt-0 justify-content-between">
                     <button type="button" class="btn btn-light rounded-pill px-4 fw-bold" data-bs-dismiss="modal">Hủy bỏ</button>
-                    <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm"><i class="bi bi-save me-2"></i> LƯU THAY ĐỔI</button>
+                    <button type="submit" class="btn btn-primary rounded-pill px-5 fw-bold shadow-sm"><i class="bi bi-save me-2"></i> LƯU</button>
                 </div>
             </form>
         </div>

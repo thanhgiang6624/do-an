@@ -76,10 +76,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'teky_crm.wsgi.application'
 
-
-# Database
-# https://docs.djangoproject.com/en/6.0/ref/settings/#databases
-
 # Tự động nhận diện Database (Dùng PostgreSQL cục bộ nếu chạy ở máy, dùng DB của Render nếu ở trên mạng)
 DATABASES = {
     'default': {
@@ -115,18 +111,15 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
-
 # Internationalization
 LANGUAGE_CODE = 'en-us'
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Ho_Chi_Minh' # Đổi múi giờ về Việt Nam để tính ngày học cho chuẩn
 USE_I18N = True
 USE_TZ = True
 
 
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = 'static/'
-
-# Cấu hình thư mục chứa file tĩnh khi build
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
 
 AUTH_USER_MODEL = 'accounts.CustomUser'
@@ -143,7 +136,6 @@ JAZZMIN_UI_TWEAKS = {
     "theme": "lumen", 
 }
 
-
 # ==========================================
 # CẤU HÌNH CLOUDINARY LƯU TRỮ ẢNH VĨNH VIỄN
 # ==========================================
@@ -153,7 +145,6 @@ CLOUDINARY_STORAGE = {
     'API_SECRET': 'f9H8Wy-A9lH1GHFZcTZ2TVG2WXE'
 }
 
-# Sử dụng cú pháp mới của Django để quản lý File Storage
 STORAGES = {
     "default": {
         "BACKEND": "cloudinary_storage.storage.MediaCloudinaryStorage",
@@ -163,14 +154,10 @@ STORAGES = {
     },
 }
 
-# Bỏ qua lỗi thiếu file .map của Whitenoise
 WHITENOISE_MANIFEST_STRICT = False
 
-# (Tuỳ chọn: Nếu vẫn muốn giữ biến để lỡ sau này muốn code tham chiếu đến đường dẫn Local thì thêm lại 2 dòng này)
+# Thư mục lưu ảnh upload
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
-# ==========================================
-# CẤU HÌNH KHÓA CHÍNH MẶC ĐỊNH (FIX WARNING W042)
-# ==========================================
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

@@ -263,7 +263,7 @@ def kanban_view(request):
                     messages.error(request, f'Lỗi: {str(e)}')
             return redirect(current_path)
 
-    # --- KHU VỰC GET VÀ RENDER GIAO DIỆN GIỮ NGUYÊN ---
+    # --- KHU VỰC GET VÀ RENDER GIAO DIỆN ---
     today_date = date.today()
     current_month_str = f"{today_date.month}-{today_date.year}"
     filter_month = request.GET.get('month', current_month_str) 
@@ -284,23 +284,25 @@ def kanban_view(request):
             Q(student_name__icontains=search_query)
         )
 
+    # --- SỬA LỖI Ở ĐÂY: Lọc theo created_at thay vì updated_at ---
     if filter_month != 'all':
         try:
             m, y = map(int, filter_month.split('-'))
-            base_query = base_query.filter(updated_at__month=m, updated_at__year=y)
+            base_query = base_query.filter(created_at__month=m, created_at__year=y)
         except:
             pass
+    # --------------------------------------------------------------
 
     def get_source_breakdown(qs):
         source_dict = dict(Lead.SOURCE_CHOICES)
         qs_counts = qs.order_by().values('lead_source').annotate(count=Count('id'))
         return [{'name': source_dict.get(item['lead_source'], 'Khác'), 'count': item['count']} for item in qs_counts]
 
-    leads_new = base_query.filter(status='new').order_by('-updated_at')
-    leads_consulting = base_query.filter(status='consulting').order_by('-updated_at')
-    leads_trial = base_query.filter(status='trial').order_by('-updated_at')
-    leads_won = base_query.filter(status='won').order_by('-updated_at')
-    leads_lost = base_query.filter(status='lost').order_by('-updated_at')
+    leads_new = base_query.filter(status='new').order_by('-created_at')
+    leads_consulting = base_query.filter(status='consulting').order_by('-created_at')
+    leads_trial = base_query.filter(status='trial').order_by('-created_at')
+    leads_won = base_query.filter(status='won').order_by('-created_at')
+    leads_lost = base_query.filter(status='lost').order_by('-created_at')
 
     kanban_columns = [
         {'id': 'new', 'title': 'Khách Mới', 'color': '#0dcaf0', 'leads': leads_new, 'sources': get_source_breakdown(leads_new)},
@@ -310,7 +312,7 @@ def kanban_view(request):
         {'id': 'lost', 'title': 'Từ Chối', 'color': '#6c757d', 'leads': leads_lost, 'sources': get_source_breakdown(leads_lost)},
     ]
 
-    all_leads = base_query.order_by('-updated_at')
+    all_leads = base_query.order_by('-created_at')
     active_classes = Class.objects.filter(status='active')
     courses = Course.objects.all()
     sales_team = User.objects.filter(role__in=['sales', 'admin']).order_by('first_name')

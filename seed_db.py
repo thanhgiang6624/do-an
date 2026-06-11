@@ -2,13 +2,15 @@ import os
 import django
 import random
 from datetime import date, timedelta, datetime
+from django.utils import timezone
+from collections import defaultdict
 
+# --- CẤU HÌNH DJANGO ---
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'teky_crm.settings')
 django.setup()
 
 from django.contrib.auth import get_user_model
-from django.utils import timezone
-from academic.models import Course, Student, Class, Enrollment, CourseRegistration
+from academic.models import Course, Student, Class, Enrollment, CourseRegistration, Attendance
 from crm.models import Lead
 
 try:
@@ -19,289 +21,251 @@ except ImportError:
 
 User = get_user_model()
 
-# --- TỪ ĐIỂN TÊN ---
+# --- TỪ ĐIỂN DỮ LIỆU ---
 HO = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Huỳnh", "Phan", "Vũ", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý"]
 DEM_NAM = ["Văn", "Hữu", "Đức", "Công", "Quang", "Minh", "Xuân", "Ngọc", "Đình", "Hải", "Hoàng", "Nhật", "Quốc", "Thế"]
 TEN_NAM = ["Anh", "Bảo", "Bình", "Cường", "Dũng", "Dương", "Đạt", "Duy", "Hải", "Hiếu", "Huy", "Hùng", "Khang", "Khánh", "Khoa", "Kiên", "Lâm", "Long", "Nam", "Phúc", "Quân", "Sơn", "Thành", "Thắng", "Thiện", "Tiến", "Tuấn", "Tùng", "Việt", "Vinh"]
 DEM_NU = ["Thị", "Thu", "Ngọc", "Phương", "Minh", "Thanh", "Thúy", "Thảo", "Hồng", "Mai", "Kim", "Bích", "Hoài", "Diễm"]
 TEN_NU = ["An", "Anh", "Châu", "Chi", "Diệp", "Dung", "Hà", "Hằng", "Hân", "Hoa", "Huyền", "Hương", "Lan", "Linh", "Ly", "Mai", "My", "Nga", "Ngân", "Nhi", "Nhung", "Oanh", "Quyên", "Quỳnh", "Tâm", "Thảo", "Thu", "Thủy", "Tiên", "Trang", "Trâm", "Trinh", "Tú", "Uyên", "Vân", "Vy", "Yến"]
 
-def get_name(gender='random'):
-    if gender == 'random': gender = random.choice(['M', 'F'])
+def get_name():
+    gender = random.choice(['M', 'F'])
     ho = random.choice(HO)
     if gender == 'M': return f"{ho} {random.choice(DEM_NAM)} {random.choice(TEN_NAM)}"
     return f"{ho} {random.choice(DEM_NU)} {random.choice(TEN_NU)}"
 
-def generate_data():
-    print("🚀 KHỞI TẠO HỆ THỐNG TEKY CRM (ĐA DẠNG TIẾN ĐỘ & MƯỢN TRẢ THIẾT BỊ)...")
-
-    # 1. USERS & SALES
-    print("\n👤 Đang tạo Users...")
-    sales_users = []
-    for role in ['admin', 'facility', 'teacher', 'sales']:
-        # Tăng số lượng giáo viên lên để xếp lớp cho dễ
-        num_users = 4 if role == 'teacher' else 2
-        for i in range(1, num_users + 1):
-            u, _ = User.objects.get_or_create(username=f"{role}0{i}", defaults={'role': role, 'first_name': get_name()})
-            u.set_password("123")
-            u.save()
-            if role == 'sales': sales_users.append(u)
-
-    # 2. COURSES (18 khóa)
-    print("📚 Đang tạo Khóa học...")
-    courses_map = {
-        'mam_non': (4, 6, ['Robot Mầm non', 'Scratch Jr', 'Bé làm Game']),
-        '1-3': (6, 9, ['Scratch Cơ bản', 'Scratch Nâng cao', 'Wedo 2.0']),
-        '4-6': (9, 12, ['Python Cơ bản', 'Web HTML/CSS', 'EV3 Robotics']),
-        '7-9': (12, 15, ['Python Nâng cao', 'C++ Cơ bản', 'App Inventor']),
-        '10-12': (15, 18, ['AI Cơ bản', 'Data Science', 'Lập trình thi đấu']),
-        'all': (6, 18, ['Đồ họa 2D', 'Video Editor', 'Office MOS'])
-    }
-    all_courses = []
-    for group, (min_a, max_a, names) in courses_map.items():
-        for i, n in enumerate(names):
-            c, _ = Course.objects.get_or_create(code=f"{group.upper()}_{i}", defaults={'name': n, 'grade_group': group})
-            all_courses.append({'obj': c, 'min': min_a, 'max': max_a})
-
-    # 3. THIẾT BỊ
-    all_devices = []
-    if has_facility:
-        print("💻 Đang tạo Thiết bị (Kho)...")
-        for i in range(1, 16):
-            d1, _ = Device.objects.get_or_create(name=f"Laptop Dell Inspiron {i:02d}")
-            d2, _ = Device.objects.get_or_create(name=f"iPad Gen 9 {i:02d}")
-            d3, _ = Device.objects.get_or_create(name=f"Wedo Kit 2.0 {i:02d}")
-            d4, _ = Device.objects.get_or_create(name=f"EV3 Robotics Kit {i:02d}")
-            all_devices.extend([d1, d2, d3, d4])
-
-    # 4. QUY TẮC LỊCH HỌC
-    night_times = ['18h00-19h30', '19h30-21h00']
+def get_valid_schedule(grade_group):
+    """RÀNG BUỘC PHÂN CHIA LỊCH THEO TUỔI VÀ KHUNG GIỜ HỌC NGHỆ VỤ"""
     day_times = ['09h00-10h30', '10h30-12h00', '14h00-15h30', '15h30-17h00']
+    night_times = ['18h00-19h30', '19h30-21h00']
     
-    time_labels_dict = dict(Class.TIME_CHOICES)
-    day_labels_dict = dict(Class.DAY_CHOICES)
-
-    def get_valid_schedule(grade_group):
-        if grade_group == 'mam_non':
-            day = random.choice(['T7', 'CN'])
-            time = random.choice(day_times)
-            return day, time
-        
-        is_weekend = random.choice([True, False])
-        if is_weekend:
-            day = random.choice(['T7', 'CN'])
-            time = random.choice(day_times + night_times)
-        else:
-            day = random.choice(['T2', 'T3', 'T4', 'T5', 'T6'])
-            time = random.choice(night_times) 
+    if grade_group == 'mam_non':
+        day = random.choice(['T7', 'CN'])
+        time = random.choice(day_times)
         return day, time
-
-    # 5. LEADS & STUDENTS
-    print("👨‍👩‍👧‍👦 Đang tạo 150 Lead & Học viên...")
-    leads_count = 0
-    multi_child_parents = 15
-    multi_course_students = 15
-    total_leads_target = 150
     
-    source_options = [s[0] for s in Lead.SOURCE_CHOICES]
+    day = random.choice(['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'])
+    if day in ['T7', 'CN']:
+        time = random.choice(day_times + night_times)
+    else:
+        time = random.choice(night_times)
+    return day, time
 
-    while leads_count < total_leads_target:
-        p_name = get_name()
-        phone = f"09{random.randint(10000000, 99999999)}"
-        sale = random.choice(sales_users)
-        lead_source = random.choice(source_options)
+def get_meeting_dates(start_date, end_date, day_code):
+    day_map = {'T2': 0, 'T3': 1, 'T4': 2, 'T5': 3, 'T6': 4, 'T7': 5, 'CN': 6}
+    target_weekday = day_map[day_code]
+    meeting_dates = []
+    curr = start_date
+    while curr <= end_date:
+        if curr.weekday() == target_weekday:
+            meeting_dates.append(curr)
+        curr += timedelta(days=1)
+    return meeting_dates
+
+def clear_data():
+    print("🗑️  1. ĐANG TIẾN HÀNH DỌN DẸP HỆ THỐNG TRƯỚC KHI SEED...")
+    if has_facility:
+        BorrowLog.objects.all().delete()
+        Device.objects.all().delete()
+    Attendance.objects.all().delete()
+    Enrollment.objects.all().delete()
+    Class.objects.all().delete()
+    CourseRegistration.objects.all().delete()
+    Student.objects.all().delete()
+    Lead.objects.all().delete()
+    Course.objects.all().delete()
+    User.objects.filter(is_superuser=False).delete()
+    print("✅ Cơ sở dữ liệu sạch bóng.")
+
+def generate_data():
+    clear_data()
+    
+    today_date = date(2026, 6, 11)
+    now_tz = timezone.make_aware(datetime(2026, 6, 11, 12, 0, 0))
+    
+    this_month_start = now_tz.replace(day=1, hour=0, minute=0, second=0)
+    last_month_start = (this_month_start - timedelta(days=15)).replace(day=1)
+
+    print(f"\n🚀 2. BẮT ĐẦU SINH DỮ LIỆU LIÊN THÔNG THÁNG {last_month_start.month} VÀ THÁNG {this_month_start.month}...")
+
+    # 1. TẠO NHÂN SỰ
+    print("👤 Tạo tài khoản nhân sự hệ thống...")
+    sales_users = [User.objects.create_user(username=f"sales0{i}", password="123", role='sales', first_name=get_name()) for i in range(1, 6)]
+    teachers = [User.objects.create_user(username=f"teacher0{i}", password="123", role='teacher', first_name=get_name()) for i in range(1, 11)]
+    ops_users = [User.objects.create_user(username=f"ops0{i}", password="123", role='facility', first_name=get_name()) for i in range(1, 5)]
+
+    # 2. TẠO KHÓA HỌC
+    print("📚 Tạo danh mục khóa học chuẩn hóa...")
+    course_list = []
+    courses_map = {
+        'mam_non': ['Robot Mầm non', 'Scratch Jr', 'Bé làm Game AI'],
+        '1-3': ['Scratch Cơ bản', 'Scratch Nâng cao', 'Wedo 2.0 Robotics'],
+        '4-6': ['Python Cơ bản', 'Web HTML/CSS', 'EV3 Robotics Kit'],
+        '7-9': ['Python Nâng cao', 'C++ Cấu trúc', 'App Inventor', 'Thiết kế Đồ họa 2D'],
+        '10-12': ['Trí tuệ nhân tạo AI', 'Khoa học Dữ liệu', 'Lập trình thi đấu HSG', 'Dựng phim Video Editor', 'Tin học MOS']
+    }
+    for group, names in courses_map.items():
+        for idx, name in enumerate(names):
+            c = Course.objects.create(
+                code=f"{group.upper()}_{idx+1}", name=name, grade_group=group, 
+                total_modules=12, sessions_per_module=12
+            )
+            course_list.append(c)
+
+    # 3. TẠO LEADS 
+    print("📈 Tạo 300 Leads cho bộ lọc đối sánh Kanban...")
+    all_leads = []
+    for i in range(300):
+        created_at = last_month_start + timedelta(days=random.randint(0, 27)) if i < 150 else this_month_start + timedelta(days=random.randint(0, 10))
+        status = random.choices(['new', 'consulting', 'trial', 'won', 'lost'], weights=[10, 15, 15, 50, 10])[0]
         
-        num_children = random.choice([2, 3]) if multi_child_parents > 0 else 1
-        if num_children > 1: multi_child_parents -= 1
+        chosen_course = random.choice(course_list)
+        day_code, time_slot = get_valid_schedule(chosen_course.grade_group)
+        pref_schedule = f"Thứ {day_code.replace('T','')} ({time_slot})" if day_code != 'CN' else f"Chủ Nhật ({time_slot})"
 
-        for _ in range(num_children):
-            if leads_count >= total_leads_target: break
-            leads_count += 1
-            
-            s_name = get_name()
-            age = random.randint(5, 17)
-            status = random.choices(['new', 'consulting', 'trial', 'won', 'lost'], weights=[5, 10, 10, 65, 10])[0]
-            
-            suitable = [c for c in all_courses if c['min'] <= age <= c['max']]
-            chosen_c = random.choice(suitable if suitable else all_courses)['obj']
-            
-            day_code, time_code = get_valid_schedule(chosen_c.grade_group)
-            random_schedule = f"{day_labels_dict.get(day_code)} ({time_labels_dict.get(time_code)})"
+        l = Lead.objects.create(
+            parent_name=get_name(), student_name=get_name(), phone=f"09{random.randint(10000000, 99999999)}",
+            status=status, assigned_to=random.choice(sales_users), lead_source=random.choice(['facebook', 'website', 'referral', 'event']),
+            interested_course=chosen_course.name, preferred_schedule=pref_schedule,
+            student_age=random.randint(5, 17), 
+            # ĐÃ FIX: Tối thiểu mua 3 HP (36 buổi), tối đa 12 HP (144 buổi) để không bao giờ bị âm số dư khóa học
+            modules_bought=random.choice([3, 6, 9, 12]) if status == 'won' else 1
+        )
+        Lead.objects.filter(id=l.id).update(created_at=created_at)
+        all_leads.append(l)
 
-            lead = Lead.objects.create(
-                parent_name=p_name, student_name=s_name, phone=phone,
-                student_age=age, interested_course=chosen_c.name,
-                status=status, assigned_to=sale, lead_source=lead_source,
-                preferred_schedule=random_schedule,
-                modules_bought=random.choice([1, 3, 6, 12, 24]) if status == 'won' else 1
+    # 4. TẠO HỌC VIÊN
+    print("🎓 Tạo thông tin Học viên & Phiếu đăng ký (1-4 khóa học/HV không trùng lặp)...")
+    won_leads = [l for l in all_leads if l.status == 'won']
+    for l in won_leads:
+        student = Student.objects.create(
+            lead=l, full_name=l.student_name, student_code=f"HV{l.id:04d}",
+            dob=date(today_date.year - l.student_age, random.randint(1, 12), random.randint(1, 28))
+        )
+        
+        num_courses_to_register = random.randint(1, 4)
+        selected_courses = random.sample(course_list, num_courses_to_register)
+        
+        for idx, course in enumerate(selected_courses):
+            # Cố tình để lại một lượng nhỏ phiếu chờ để Demo tính năng ghép lớp
+            reg_status = 'waiting' if random.random() < 0.8 else random.choice(['reserved', 'dropped'])
+            CourseRegistration.objects.create(
+                student=student, course=course, status=reg_status,
+                total_sessions=l.modules_bought * 12, remaining_sessions=l.modules_bought * 12
             )
 
-            if status == 'won':
-                student = Student.objects.create(
-                    lead=lead, full_name=s_name, 
-                    dob=date.today() - timedelta(days=age*365)
-                )
-
-                courses_to_buy = [chosen_c]
-                num_courses = random.choice([2, 3]) if multi_course_students > 0 else 1
-                
-                if num_courses > 1: 
-                    multi_course_students -= 1
-                    extra_c_objs = [c['obj'] for c in suitable if c['obj'] != chosen_c]
-                    if extra_c_objs:
-                        sample_count = min(num_courses - 1, len(extra_c_objs))
-                        courses_to_buy.extend(random.sample(extra_c_objs, sample_count))
-                
-                for course in courses_to_buy:
-                    reg_status = random.choices(['waiting', 'reserved', 'dropped'], weights=[95, 3, 2])[0]
-                    
-                    CourseRegistration.objects.create(
-                        student=student,
-                        course=course,
-                        status=reg_status,
-                        total_sessions=lead.modules_bought * course.sessions_per_module,
-                        remaining_sessions=lead.modules_bought * course.sessions_per_module,
-                        starting_module=1
-                    )
+    # 5. THUẬT TOÁN XẾP LỚP
+    print("🏫 Thực thi thuật toán điều phối mở lớp & Điểm danh chuẩn lịch thực tế...")
+    day_classes_count = {'T2': 0, 'T3': 0, 'T4': 0, 'T5': 0, 'T6': 0, 'T7': 0, 'CN': 0}
     
-    # 6. TẠO LỚP ĐANG CHẠY
-    # Tăng số lượng lớp lên 20-30 lớp để Giáo viên có nhiều lịch dạy
-    print("🏫 Đang mở thật nhiều lớp học đang chạy...")
-    teachers = list(User.objects.filter(role='teacher'))
-    num_classes_to_create = random.randint(20, 30)
-
-    for i in range(num_classes_to_create):
-        waiting_regs = CourseRegistration.objects.filter(status='waiting')
-        if not waiting_regs.exists(): break
+    course_to_regs = defaultdict(list)
+    for reg in CourseRegistration.objects.filter(status='waiting'):
+        course_to_regs[reg.course.id].append(reg)
+    
+    class_counter = 0
+    for course_id, regs in course_to_regs.items():
+        course_obj = Course.objects.get(id=course_id)
         
-        c_random = random.choice(waiting_regs).course
-        day_code, time_code = get_valid_schedule(c_random.grade_group)
-        
-        eligible_registrations = CourseRegistration.objects.filter(course=c_random, status='waiting')
-        if eligible_registrations.count() >= 2:
+        while len(regs) >= 2:
+            # ĐÃ FIX: Nâng giới hạn mỗi ngày lên 50 lớp để xử lý triệt để 253 thẻ chờ
+            valid_days = [day for day, count in day_classes_count.items() if count < 50]
+            if not valid_days: break
             
-            target_module = random.randint(1, min(4, c_random.total_modules))
-            completed_sessions = (target_module - 1) * c_random.sessions_per_module + random.randint(0, c_random.sessions_per_module - 1)
-            start_date = date.today() - timedelta(weeks=completed_sessions)
+            chosen_day, time_slot = get_valid_schedule(course_obj.grade_group)
+            if chosen_day not in valid_days: continue 
             
-            class_obj = Class.objects.create(
-                course=c_random,
-                teacher=random.choice(teachers) if teachers else None,
-                day_of_week=day_code,
-                time_slot=time_code,
-                start_date=start_date, 
-                status='active',
-                completed_sessions=completed_sessions 
+            day_classes_count[chosen_day] += 1
+            class_counter += 1
+            
+            # Khởi tạo trạng thái lớp
+            if class_counter % 5 == 0:
+                status = 'pending' # Khoảng 20% lớp là chờ khai giảng
+                start_date = today_date + timedelta(days=random.randint(5, 15))
+                starting_module = 1
+            elif class_counter % 4 == 0:
+                status = 'completed' # Khoảng 20% lớp đã kết thúc
+                start_date = today_date - timedelta(weeks=random.randint(15, 24))
+                starting_module = random.choice([1, 2])
+            else:
+                status = 'active' # Còn lại Đang hoạt động
+                start_date = today_date - timedelta(weeks=random.randint(2, 12))
+                starting_module = random.choice([1, 2, 3, 5])
+            
+            cls = Class.objects.create(
+                course=course_obj, teacher=random.choice(teachers) if status != 'pending' else None, 
+                status=status, start_date=start_date, starting_module=starting_module, day_of_week=chosen_day,
+                time_slot=time_slot, completed_sessions=0
             )
             
-            sample_size = min(eligible_registrations.count(), random.randint(2, 8))
-            assigned_regs = random.sample(list(eligible_registrations), sample_size)
+            size = min(len(regs), random.randint(3, 8))
+            batch_regs = []
+            seen_students = set()
             
-            for reg in assigned_regs:
-                if reg.total_sessions < completed_sessions + 12:
-                    reg.total_sessions = completed_sessions + 24
-                    reg.remaining_sessions = reg.total_sessions
-                
-                st = reg.student
-                Enrollment.objects.get_or_create(
-                    student=st, 
-                    enrolled_class=class_obj, 
-                    defaults={'total_sessions': reg.remaining_sessions}
-                )
-                reg.status = 'studying'
+            temp_list = list(regs)
+            for r in temp_list:
+                if r.student.id not in seen_students:
+                    seen_students.add(r.student.id)
+                    batch_regs.append(r)
+                    regs.remove(r) 
+                    if len(batch_regs) == size:
+                        break
+            
+            if len(batch_regs) < 2:
+                cls.delete()
+                day_classes_count[chosen_day] -= 1
+                break
+
+            meeting_dates = get_meeting_dates(start_date, today_date, chosen_day) if status != 'pending' else []
+            cls.completed_sessions = len(meeting_dates) if status != 'pending' else 0
+            cls.save()
+            
+            for reg in batch_regs:
+                Enrollment.objects.get_or_create(student=reg.student, enrolled_class=cls, defaults={'total_sessions': reg.total_sessions})
+                reg.status = 'studying' if status == 'active' else ('waiting' if status == 'pending' else 'dropped')
                 reg.save()
-
-    # 7. TẠO LỚP MỒI (PENDING)
-    print("🎯 Đang tạo các lớp mồi để test tab 'Có thể xếp ngay'...")
-    waiting_for_perfect = CourseRegistration.objects.filter(status='waiting')[:15]
-    
-    for reg in waiting_for_perfect:
-        pref_sched = reg.student.lead.preferred_schedule if reg.student.lead else ""
-        day_code, time_code = None, None
-        
-        for code, label in Class.DAY_CHOICES:
-            if label in pref_sched: 
-                day_code = code; break
                 
-        for code, label in Class.TIME_CHOICES:
-            if label in pref_sched: 
-                time_code = code; break
-                
-        if day_code and time_code:
-            Class.objects.get_or_create(
-                course=reg.course,
-                day_of_week=day_code,
-                time_slot=time_code,
-                defaults={
-                    'status': 'pending', 
-                    'start_date': date.today() + timedelta(days=7),
-                    'teacher': None
-                }
-            )
+                # Cắt bớt lịch sử điểm danh dựa trên số buổi tối đa của học viên (Tránh việc điểm danh lố gây âm buổi)
+                safe_meeting_dates = meeting_dates[:reg.total_sessions]
+                for m_date in safe_meeting_dates:
+                    Attendance.objects.get_or_create(
+                        student=reg.student, for_class=cls, date=m_date,
+                        defaults={'status': random.choices(['present', 'absent'], weights=[94, 6])[0], 'note': 'Hệ thống SmartLab AI'}
+                    )
 
-    # 8. SINH DỮ LIỆU MƯỢN TRẢ THIẾT BỊ (MỚI)
-    if has_facility and all_devices:
-        print("📦 Đang tạo dữ liệu Lịch sử Mượn/Trả thiết bị...")
-        active_classes = list(Class.objects.filter(status='active', teacher__isnull=False))
+    # 6. THIẾT BỊ KHO & LỊCH SỬ MƯỢN TRẢ
+    if has_facility:
+        print("💻 Tạo danh mục kho Thiết bị & Lịch sử tác vụ mượn trả...")
+        device_types = ["Laptop Dell Inspiron", "iPad Gen 9 v2", "Robot EV3 Core Kit", "Kit Wedo 2.0 Lego", "Microbit SmartHome"]
+        devices_pool = []
+        for name in device_types:
+            for j in range(25):
+                d = Device.objects.create(name=f"{name} #{j+1:02d}", status='ready')
+                devices_pool.append(d)
         
-        # 8.1. Thiết bị ĐÃ MƯỢN VÀ ĐÃ TRẢ (Lịch sử cũ)
-        for _ in range(50):
-            target_class = random.choice(active_classes)
-            device = random.choice(all_devices)
+        active_classes_list = list(Class.objects.filter(status='active', teacher__isnull=False))
+        for i in range(220):
+            if not active_classes_list: break
+            borrow_date = last_month_start + timedelta(days=random.randint(0, 27)) if i < 110 else this_month_start + timedelta(days=random.randint(0, 10))
+            dev = random.choice(devices_pool)
+            cls = random.choice(active_classes_list)
             
-            # Chọn 1 ngày ngẫu nhiên trong quá khứ (từ 1 đến 30 ngày trước)
-            past_days = random.randint(1, 30)
-            borrow_time = timezone.now() - timedelta(days=past_days, hours=random.randint(1, 5))
-            return_time = borrow_time + timedelta(hours=random.randint(1, 3))
-            
-            # Random xem đồ lúc trả có bị hỏng không
-            is_broken = random.choice([True, False, False, False]) # Tỉ lệ hỏng 25%
-            note = random.choice(["Bị xước vỏ", "Hết pin sập nguồn", "Gãy 1 bánh xe"]) if is_broken else ""
-            
-            # Buộc phải sửa thuộc tính auto_now_add bằng cách save thủ công sau khi create
-            log = BorrowLog(
-                device=device,
-                borrower=target_class.teacher,
-                for_class=target_class,
-                status='returned',
-                return_time=return_time,
-                note=note
-            )
-            log.save()
-            # Ghi đè borrow_time vì Django mặc định không cho truyền auto_now_add qua constructor
-            BorrowLog.objects.filter(id=log.id).update(borrow_time=borrow_time)
-            
-            if is_broken:
-                device.status = 'maintenance'
-                device.save()
+            scenario = random.random()
+            if scenario < 0.82:
+                log = BorrowLog.objects.create(device=dev, borrower=cls.teacher, for_class=cls, status='returned', return_time=borrow_date + timedelta(hours=2))
+                BorrowLog.objects.filter(id=log.id).update(borrow_time=borrow_date)
+            elif scenario < 0.95:
+                if dev.status == 'ready':
+                    log = BorrowLog.objects.create(device=dev, borrower=cls.teacher, for_class=cls, status='borrowed')
+                    BorrowLog.objects.filter(id=log.id).update(borrow_time=borrow_date)
+                    dev.status = 'borrowed'
+                    dev.save()
+            else:
+                dev.status = 'maintenance'
+                dev.save()
 
-        # 8.2. Thiết bị ĐANG MƯỢN (Chưa trả)
-        # Random một số giáo viên đang dạy sẽ cầm theo đồ nghề
-        for _ in range(15):
-            target_class = random.choice(active_classes)
-            # Tìm thiết bị đang ở trạng thái 'ready'
-            available_devices = [d for d in all_devices if d.status == 'ready']
-            if not available_devices: break
-            
-            device = random.choice(available_devices)
-            
-            # Mượn cách đây vài tiếng (hoặc tối đa 1 ngày)
-            borrow_time = timezone.now() - timedelta(hours=random.randint(1, 20))
-            
-            log = BorrowLog(
-                device=device,
-                borrower=target_class.teacher,
-                for_class=target_class,
-                status='borrowed'
-            )
-            log.save()
-            BorrowLog.objects.filter(id=log.id).update(borrow_time=borrow_time)
-            
-            # Khóa thiết bị lại
-            device.status = 'borrowed'
-            device.save()
-
-    print("\n✅ XONG! Dữ liệu mẫu (Phiên bản đầy đủ Mượn Trả) đã hoàn tất!")
+    print("\n" + "═"*60)
+    print("💎 CƠ SỞ DỮ LIỆU ĐÃ ĐƯỢC THIẾT LẬP THÀNH CÔNG!")
+    print("═"*60)
 
 if __name__ == '__main__':
     generate_data()

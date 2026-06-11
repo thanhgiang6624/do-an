@@ -26,7 +26,10 @@ def register_face_api(request):
 
         student = Student.objects.get(id=student_id)
         
+        # Đọc hình ảnh cho AI
         img = face_recognition.load_image_file(image_file)
+        image_file.seek(0) # Reset con trỏ file
+        
         face_encodings = face_recognition.face_encodings(img)
 
         if len(face_encodings) == 0:
@@ -34,15 +37,56 @@ def register_face_api(request):
         elif len(face_encodings) > 1:
             return JsonResponse({'status': 'error', 'message': 'Có nhiều người trong khung hình. Chỉ chụp riêng 1 bé!'})
 
-        encoding = face_encodings[0]
+        new_encoding = face_encodings[0]
+        
+        # =================================================================
+        # BƯỚC XỬ LÝ MỚI: KIỂM TRA TRÙNG LẶP KHUÔN MẶT TRONG HỆ THỐNG
+        # =================================================================
+        registered_faces = StudentFace.objects.exclude(student=student) # Lấy tất cả trừ học viên hiện tại
+        
+        if registered_faces.exists():
+            known_encodings = []
+            face_records = []
+            
+            for face_record in registered_faces:
+                encoding = face_record.get_encoding()
+                if encoding is not None:
+                    known_encodings.append(encoding)
+                    face_records.append(face_record)
+            
+            if known_encodings:
+                # So sánh khuôn mặt vừa chụp với dữ liệu cũ
+                matches = face_recognition.compare_faces(known_encodings, new_encoding, tolerance=0.45)
+                
+                # Nếu phát hiện trùng (Đã có ai đó dùng khuôn mặt này)
+                if True in matches:
+                    # Tìm ra ai là người đang giữ khuôn mặt này
+                    first_match_index = matches.index(True)
+                    old_student_face = face_records[first_match_index]
+                    old_student_name = old_student_face.student.full_name
+                    
+                    # CẬP NHẬT LOGIC: XÓA DỮ LIỆU KHUÔN MẶT CỦA HỌC VIÊN CŨ
+                    old_student_face.delete() 
+                    
+                    # (Tùy chọn) Gắn thêm 1 biến cảnh báo để báo cho frontend biết
+                    warning_msg = f" Đã gỡ khuôn mặt cũ khỏi học viên '{old_student_name}'."
+                else:
+                    warning_msg = ""
+        else:
+            warning_msg = ""
+        # =================================================================
+
+        # Lưu dữ liệu cho học viên mới
         student_face, created = StudentFace.objects.get_or_create(student=student)
-        student_face.set_encoding(encoding)
+        student_face.set_encoding(new_encoding)
         student_face.image_reference = image_file 
         student_face.save()
 
-        return JsonResponse({'status': 'success', 'message': f'Đã đăng ký thành công khuôn mặt cho: {student.full_name}'})
+        final_message = f"Đã đăng ký thành công cho: {student.full_name}." + warning_msg
+        return JsonResponse({'status': 'success', 'message': final_message})
+        
     except Exception as e:
-        return JsonResponse({'status': 'error', 'message': str(e)})
+        return JsonResponse({'status': 'error', 'message': f'Lỗi hệ thống: {str(e)}'})
 
 
 @login_required(login_url='/login/')
@@ -76,15 +120,20 @@ def recognize_face_api(request):
             if encoding is not None:
                 known_encodings.append(encoding)
                 students.append(face_record.student)
+                
+        # Bọc lót nếu CSDL có records nhưng tất cả đều bị lỗi dữ liệu vector
+        if not known_encodings:
+            return JsonResponse({'status': 'error', 'message': 'Dữ liệu khuôn mặt trong CSDL bị hỏng, vui lòng đăng ký lại!'})
 
         matches = face_recognition.compare_faces(known_encodings, unknown_encoding, tolerance=0.45)
         face_distances = face_recognition.face_distance(known_encodings, unknown_encoding)
 
         best_match_index = np.argmin(face_distances)
+        
         if matches[best_match_index]:
             student = students[best_match_index]
             
-            today = timezone.now().date()
+            today = timezone.localtime().date()
             day_map = {0: 'T2', 1: 'T3', 2: 'T4', 3: 'T5', 4: 'T6', 5: 'T7', 6: 'CN'}
             today_str = day_map[today.weekday()]
             
