@@ -13,7 +13,7 @@ SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-gn35i4y6hf@pvh(dga^ie
 # Tự động tắt DEBUG khi đưa lên Render
 DEBUG = 'RENDER' not in os.environ
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = ['172.20.10.4', '10.20.1.62', '127.0.0.1', 'localhost']
 
 # Tự động nhận diện tên miền của Render
 RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
